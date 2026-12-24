@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Solana X Sniper — Paper Trading Dashboard</title>
+  <style>
+    :root {
+      --bg: #0b0e14;
+      --panel: #121722;
+      --panel-alt: #161c2a;
+      --border: #232c3d;
+      --text: #e6ecf5;
+      --muted: #8b98ae;
+      --green: #22c55e;
+      --green-soft: rgba(34, 197, 94, 0.14);
+      --red: #ef4444;
+      --red-soft: rgba(239, 68, 68, 0.14);
+      --amber: #f59e0b;
+      --amber-soft: rgba(245, 158, 11, 0.14);
+      --blue: #38bdf8;
+      --blue-soft: rgba(56, 189, 248, 0.14);
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 13.5px;
+      line-height: 1.45;
+    }
+
+    a { color: var(--blue); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+
+    .container {
+      max-width: 1360px;
+      margin: 0 auto;
+      padding: 18px 20px 40px;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding-bottom: 14px;
+      margin-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+    .brand .sub {
+      color: var(--muted);
+      font-size: 12px;
+      margin-top: 2px;
+    }
+
+    .header-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--panel);
+      color: var(--muted);
+    }
+    .pill .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--muted);
+    }
+    .pill.active { color: var(--green); border-color: rgba(34,197,94,.4); background: var(--green-soft); }
+    .pill.active .dot { background: var(--green); }
+    .pill.waiting { color: var(--amber); border-color: rgba(245,158,11,.4); background: var(--amber-soft); }
+    .pill.waiting .dot { background: var(--amber); }
+    .pill.stale, .pill.bad { color: var(--red); border-color: rgba(239,68,68,.4); background: var(--red-soft); }
+    .pill.stale .dot { background: var(--red); }
+    .pill.info { color: var(--blue); border-color: rgba(56,189,248,.4); background: var(--blue-soft); }
+
+    button {
+      font: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--panel-alt);
+      color: var(--text);
+      cursor: pointer;
+    }
+    button:hover { border-color: #3a4761; background: #1c2436; }
+    button.primary { background: #1d4ed8; border-color: #2563eb; color: #fff; }
+    button.primary:hover { background: #2563eb; }
+    button.danger { background: var(--red-soft); border-color: rgba(239,68,68,.45); color: #fca5a5; }
+    button.danger:hover { background: rgba(239,68,68,.25); }
+    button.success { background: var(--green-soft); border-color: rgba(34,197,94,.45); color: #86efac; }
+    button.small { padding: 3px 8px; font-size: 11px; }
+
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+
+    .metric {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+    }
+    .metric .label {
+      color: var(--muted);
+      font-size: 11.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .metric .val {
+      font-size: 20px;
+      font-weight: 700;
+      margin-top: 4px;
+      font-variant-numeric: tabular-nums;
+    }
+    .metric .hint {
+      color: var(--muted);
+      font-size: 11.5px;
+      margin-top: 2px;
+    }
+
+    .pos { color: var(--green); }
+    .neg { color: var(--red); }
+    .mono { font-family: var(--mono); }
+    .muted { color: var(--muted); }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+      margin-bottom: 14px;
+    }
+    @media (max-width: 980px) {
+      .grid-2 { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      margin-bottom: 14px;
+    }
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .card h2 {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    .accounts-list {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 8px;
+    }
+    .account-item {
+      background: var(--panel-alt);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+    .account-item .handle { font-weight: 700; font-size: 13.5px; }
+    .account-item .meta { color: var(--muted); font-size: 11.5px; margin-top: 4px; }
+
+    .table-wrap { overflow-x: auto; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.5px;
+    }
+    th, td {
+      text-align: left;
+      padding: 8px 9px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+      white-space: nowrap;
+    }
+    th {
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    td.wrap { white-space: normal; max-width: 380px; word-break: break-word; }
+    tr:last-child td { border-bottom: none; }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .badge.ok { background: var(--green-soft); color: var(--green); }
+    .badge.rej { background: var(--red-soft); color: #fca5a5; }
+    .badge.pend { background: var(--amber-soft); color: var(--amber); }
+    .badge.pump { background: var(--blue-soft); color: var(--blue); }
+
+    .empty {
+      color: var(--muted);
+      padding: 14px 4px;
+      font-size: 12.5px;
+    }
+
+    details { margin-top: 4px; }
+    summary {
+      cursor: pointer;
+      color: var(--muted);
+      font-size: 12.5px;
+      font-weight: 600;
+    }
+    .endpoint-box {
+      font-family: var(--mono);
+      font-size: 11.5px;
+      color: var(--blue);
+      background: #090c11;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 4px 8px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <h1>Solana X Account Sniper</h1>
+        <div class="sub">XActions Watcher Relay + DexScreener Validator — <strong style="color:#86efac">PAPER TRADING ONLY</strong> (no wallet keys, no live swaps)</div>
+      </div>
+      <div class="header-actions">
+        <span id="status-pill" class="pill waiting"><span class="dot"></span>Connecting...</span>
+        <span id="mode-pill" class="pill info">Mode: Monitoring</span>
+        <button id="toggle-trading-btn" class="success" type="button">Enable Paper Trading</button>
+        <button id="refresh-prices-btn" type="button">Refresh Prices</button>
+      </div>
+    </header>
+
+    <section class="metrics">
+      <div class="metric">
+        <div class="label">Total Equity</div>
+        <div class="val mono" id="m-equity">$300.00</div>
+        <div class="hint" id="m-balance">Cash: $300.00 | Open: $0.00</div>
+      </div>
+      <div class="metric">
+        <div class="label">Total PnL</div>
+        <div class="val mono" id="m-pnl">$0.00</div>
+        <div class="hint" id="m-pnl-split">Realized: $0.00 | Unrealized: $0.00</div>
+      </div>
+      <div class="metric">
+        <div class="label">Open Positions</div>
+        <div class="val mono" id="m-open">0 / 5</div>
+        <div class="hint" id="m-rules">$10/trade | SL -25% | TP +50%</div>
+      </div>
+      <div class="metric">
+        <div class="label">Closed Trades</div>
+        <div class="val mono" id="m-closed">0</div>
+        <div class="hint" id="m-winrate">Win rate: 0.0%</div>
+      </div>
+      <div class="metric">
+        <div class="label">Posts &amp; CAs</div>
+        <div class="val mono" id="m-counts">0 / 0</div>
+        <div class="hint" id="m-webhooks">Webhooks: 0 | Rejected: 0</div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-header">
+        <h2>Monitored X Accounts (5)</h2>
+        <span class="endpoint-box" id="webhook-url">POST http://127.0.0.1:8000/webhook/xactions</span>
+      </div>
+      <div class="accounts-list" id="accounts-list"></div>
+    </section>
+
+    <section class="card">
+      <div class="card-header">
+        <h2>Active Paper Positions</h2>
+        <span class="muted" id="last-poll-text">Last price poll: never</span>
+      </div>
+      <div class="table-wrap" id="open-positions-wrap"></div>
+    </section>
+
+    <section class="card">
+      <div class="card-header">
+        <h2>Extracted Contract Addresses &amp; Token Prices</h2>
+        <span class="muted">DexScreener Solana validation</span>
+      </div>
+      <div class="table-wrap" id="cas-wrap"></div>
+    </section>
+
+    <div class="grid-2">
+      <section class="card" style="margin-bottom:0">
+        <div class="card-header">
+          <h2>Latest Detected Posts</h2>
+          <span class="muted" id="posts-meta"></span>
+        </div>
+        <div class="table-wrap" id="posts-wrap"></div>
+      </section>
+
+      <section class="card" style="margin-bottom:0">
+        <div class="card-header">
+          <h2>Closed Paper Trades</h2>
+          <span class="muted" id="closed-meta"></span>
+        </div>
+        <div class="table-wrap" id="closed-positions-wrap"></div>
+      </section>
+    </div>
+
+    <section class="card" style="margin-top:14px">
+      <details>
+        <summary>Diagnostics: Rejected Candidates &amp; Error Log</summary>
+        <div class="grid-2" style="margin-top:10px; margin-bottom:0">
+          <div>
+            <h2 style="font-size:12.5px; color:var(--muted); margin-bottom:6px">Rejected CA Candidates</h2>
+            <div class="table-wrap" id="rejected-wrap"></div>
+          </div>
+          <div>
+            <h2 style="font-size:12.5px; color:var(--muted); margin-bottom:6px">Recent Errors</h2>
+            <div class="table-wrap" id="errors-wrap"></div>
+          </div>
+        </div>
+      </details>
+    </section>
+  </div>
+
+  <script>
+    const fmtUsd = (n, decimals = 2) => {
+      if (n === null || n === undefined || Number.isNaN(Number(n))) return "—";
+      const v = Number(n);
+      const sign = v < 0 ? "-" : "";
+      return `${sign}$${Math.abs(v).toLocaleString(undefined, { minimumFractionDigits: decimals, maximumFractionDigits: decimals })}`;
+    };
+
+    const fmtPrice = (n) => {
+      if (n === null || n === undefined || Number.isNaN(Number(n))) return "—";
+      const v = Number(n);
+      if (v === 0) return "$0";
+      if (v < 0.0001) return `$${v.toFixed(8)}`;
+      if (v < 0.01) return `$${v.toFixed(6)}`;
+      if (v < 1) return `$${v.toFixed(4)}`;
+      return fmtUsd(v, 4);
+    };
+
+    const fmtSignedUsd = (n) => {
+      const v = Number(n || 0);
+      return `${v >= 0 ? "+" : "-"}$${Math.abs(v).toFixed(2)}`;
+    };
+
+    const shortAddr = (a) => (a && a.length > 14 ? `${a.slice(0, 6)}…${a.slice(-5)}` : (a || "—"));
+
+    const relTime = (iso) => {
+      if (!iso) return "never";
+      const s = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 1000));
+      if (s < 60) return `${s}s ago`;
+      if (s < 3600) return `${Math.round(s / 60)}m ago`;
+      if (s < 86400) return `${Math.round(s / 3600)}h ago`;
+      return `${Math.round(s / 86400)}d ago`;
+    };
+
+    const esc = (s) => String(s ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+
+    let tradingEnabled = false;
+
+    async function loadDashboard() {
+      try {
+        const res = await fetch("/api/dashboard", { cache: "no-store" });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const d = await res.json();
+        render(d);
+      } catch (err) {
+        const pill = document.getElementById("status-pill");
+        pill.className = "pill stale";
+        pill.innerHTML = `<span class="dot"></span>API offline`;
+      }
+    }
+
+    function render(d) {
+      const m = d.monitoring;
+      const p = d.portfolio;
+      tradingEnabled = !!p.enabled;
+
+      // Header pills
+      const statusPill = document.getElementById("status-pill");
+      statusPill.className = `pill ${m.state}`;
+      const labelMap = { active: "Watcher Active", waiting: "Waiting for XActions", stale: "Watcher Stale" };
+      const ageTxt = m.last_webhook_at ? ` (${relTime(m.last_webhook_at)})` : "";
+      statusPill.innerHTML = `<span class="dot"></span>${esc(labelMap[m.state] || m.state)}${esc(ageTxt)}`;
+
+      const modePill = document.getElementById("mode-pill");
+      modePill.className = `pill ${p.enabled ? "active" : "info"}`;
+      modePill.textContent = p.enabled ? "Paper Trading: ON" : "Mode: Monitor Only";
+
+      const toggleBtn = document.getElementById("toggle-trading-btn");
+      toggleBtn.className = p.enabled ? "danger" : "success";
+      toggleBtn.textContent = p.enabled ? "Pause Paper Trading" : "Enable Paper Trading";
+
+      document.getElementById("webhook-url").textContent = `POST ${d.webhook_endpoint}`;
+      document.getElementById("last-poll-text").textContent = `Last price poll: ${relTime(m.last_price_poll_at)}`;
+
+      // Metrics
+      document.getElementById("m-equity").textContent = fmtUsd(p.equity_usd);
+      document.getElementById("m-balance").textContent = `Cash: ${fmtUsd(p.cash_balance_usd)} | Open: ${fmtUsd(p.open_cost_usd)}`;
+
+      const pnlEl = document.getElementById("m-pnl");
+      pnlEl.textContent = `${fmtSignedUsd(p.total_pnl_usd)} (${p.total_pnl_pct >= 0 ? "+" : ""}${p.total_pnl_pct.toFixed(2)}%)`;
+      pnlEl.className = `val mono ${p.total_pnl_usd > 0 ? "pos" : p.total_pnl_usd < 0 ? "neg" : ""}`;
+      document.getElementById("m-pnl-split").textContent = `Realized: ${fmtSignedUsd(p.realized_pnl_usd)} | Unrealized: ${fmtSignedUsd(p.unrealized_pnl_usd)}`;
+
+      document.getElementById("m-open").textContent = `${p.open_count} / ${p.max_open_positions}`;
+      document.getElementById("m-rules").textContent = `$${p.trade_size_usd}/trade | Slip ≤${p.max_slippage_pct}% | SL -${p.stop_loss_pct}% | TP +${p.take_profit_pct}%`;
+
+      document.getElementById("m-closed").textContent = String(p.closed_count);
+      document.getElementById("m-winrate").textContent = `Win rate: ${p.win_rate_pct.toFixed(1)}% (${p.wins}W/${p.losses}L)`;
+
+      document.getElementById("m-counts").textContent = `${d.counts.posts} / ${d.counts.extracted_cas}`;
+      document.getElementById("m-webhooks").textContent = `Webhooks: ${d.counts.webhook_events} | Rejected CAs: ${d.counts.rejected_cas}`;
+
+      // Accounts
+      const accEl = document.getElementById("accounts-list");
+      accEl.innerHTML = d.accounts.map(a => `
+        <div class="account-item">
+          <div class="handle"><a href="${esc(a.url)}" target="_blank" rel="noopener">@${esc(a.handle)}</a></div>
+          <div class="meta">Posts: ${a.post_count} · CAs: ${a.ca_count} · Last: ${esc(relTime(a.last_post_at))}</div>
+        </div>
+      `).join("");
+
+      // Open positions
+      const openWrap = document.getElementById("open-positions-wrap");
+      if (!d.open_positions.length) {
+        openWrap.innerHTML = `<div class="empty">No open paper positions.</div>`;
+      } else {
+        openWrap.innerHTML = `<table>
+          <thead><tr>
+            <th>Token</th><th>Source</th><th>Entry</th><th>Current</th><th>Qty</th><th>Cost</th><th>SL / TP</th><th>Unrealized PnL</th><th>Opened</th><th></th>
+          </tr></thead>
+          <tbody>
+            ${d.open_positions.map(pos => {
+              const cls = pos.unrealized_pnl_usd > 0 ? "pos" : pos.unrealized_pnl_usd < 0 ? "neg" : "";
+              return `<tr>
+                <td><strong>${esc(pos.token_symbol || "?")}</strong><div class="mono muted" style="font-size:11px">${esc(shortAddr(pos.token_mint))}</div></td>
+                <td>@${esc(pos.author_handle)}</td>
+                <td class="mono">${fmtPrice(pos.entry_price_usd)}<div class="muted" style="font-size:10.5px">slip ${Number(pos.slippage_pct).toFixed(2)}%</div></td>
+                <td class="mono">${fmtPrice(pos.current_price_usd)}</td>
+                <td class="mono">${Number(pos.quantity).toFixed(2)}</td>
+                <td class="mono">${fmtUsd(pos.cost_usd)}</td>
+                <td class="mono" style="font-size:11px">SL ${fmtPrice(pos.stop_loss_price_usd)}<br>TP ${fmtPrice(pos.take_profit_price_usd)}</td>
+                <td class="mono ${cls}">${fmtSignedUsd(pos.unrealized_pnl_usd)} (${Number(pos.unrealized_pnl_pct).toFixed(2)}%)</td>
+                <td class="muted">${esc(relTime(pos.opened_at))}</td>
+                <td><button class="danger small" onclick="closePos(${pos.id})">Close</button></td>
+              </tr>`;
+            }).join("")}
+          </tbody>
+        </table>`;
+      }
+
+      // Extracted CAs
+      const casWrap = document.getElementById("cas-wrap");
+      if (!d.extracted_cas.length) {
+        casWrap.innerHTML = `<div class="empty">No Solana contract addresses extracted yet.</div>`;
+      } else {
+        casWrap.innerHTML = `<table>
+          <thead><tr>
+            <th>Token / Address</th><th>Author</th><th>Status</th><th>Price</th><th>Liquidity</th><th>MCap</th><th>Vol 24h</th><th>Detected</th>
+          </tr></thead>
+          <tbody>
+            ${d.extracted_cas.map(ca => {
+              const stClass = ca.validation_status === "valid" ? "ok" : ca.validation_status === "rejected" ? "rej" : "pend";
+              const addrLink = ca.dex_url
+                ? `<a class="mono" href="${esc(ca.dex_url)}" target="_blank" rel="noopener">${esc(shortAddr(ca.resolved_mint || ca.address))}</a>`
+                : `<span class="mono">${esc(shortAddr(ca.address))}</span>`;
+              return `<tr>
+                <td>
+                  <strong>${esc(ca.token_symbol || "—")}</strong>
+                  ${ca.pumpfun ? `<span class="badge pump">pump.fun</span>` : ""}
+                  ${ca.maybe_pair ? `<span class="badge pend">pair?</span>` : ""}
+                  <div>${addrLink}</div>
+                </td>
+                <td>${ca.post_url ? `<a href="${esc(ca.post_url)}" target="_blank" rel="noopener">@${esc(ca.author_handle)}</a>` : `@${esc(ca.author_handle)}`}</td>
+                <td><span class="badge ${stClass}">${esc(ca.validation_status)}</span><div class="muted" style="font-size:10.5px">${esc(ca.validation_reason || "")}</div></td>
+                <td class="mono">${fmtPrice(ca.price_usd)}</td>
+                <td class="mono">${fmtUsd(ca.liquidity_usd, 0)}</td>
+                <td class="mono">${fmtUsd(ca.market_cap_usd, 0)}</td>
+                <td class="mono">${fmtUsd(ca.volume_24h_usd, 0)}</td>
+                <td class="muted">${esc(relTime(ca.detected_at))}</td>
+              </tr>`;
+            }).join("")}
+          </tbody>
+        </table>`;
+      }
+
+      // Posts
+      const postsWrap = document.getElementById("posts-wrap");
+      document.getElementById("posts-meta").textContent = `${d.posts.length} shown`;
+      if (!d.posts.length) {
+        postsWrap.innerHTML = `<div class="empty">Waiting for new posts from XActions watcher relay.</div>`;
+      } else {
+        postsWrap.innerHTML = `<table>
+          <thead><tr><th>Author</th><th>Post</th><th>CAs</th><th>Time</th></tr></thead>
+          <tbody>
+            ${d.posts.map(post => `<tr>
+              <td>@${esc(post.author_handle)}<div class="muted" style="font-size:10.5px">${esc(post.script)}</div></td>
+              <td class="wrap">${esc(post.text.slice(0, 180))}${post.post_url ? `<div><a href="${esc(post.post_url)}" target="_blank" rel="noopener" style="font-size:11px">View post →</a></div>` : ""}</td>
+              <td class="mono">${post.cas_found_count}</td>
+              <td class="muted">${esc(relTime(post.post_ts))}</td>
+            </tr>`).join("")}
+          </tbody>
+        </table>`;
+      }
+
+      // Closed positions
+      const closedWrap = document.getElementById("closed-positions-wrap");
+      document.getElementById("closed-meta").textContent = `${d.closed_positions.length} shown`;
+      if (!d.closed_positions.length) {
+        closedWrap.innerHTML = `<div class="empty">No closed paper trades yet.</div>`;
+      } else {
+        closedWrap.innerHTML = `<table>
+          <thead><tr><th>Token</th><th>Entry → Exit</th><th>Fees</th><th>Realized PnL</th><th>Reason</th></tr></thead>
+          <tbody>
+            ${d.closed_positions.map(pos => {
+              const cls = pos.realized_pnl_usd > 0 ? "pos" : pos.realized_pnl_usd < 0 ? "neg" : "";
+              const fees = Number(pos.entry_fee_usd || 0) + Number(pos.exit_fee_usd || 0);
+              return `<tr>
+                <td><strong>${esc(pos.token_symbol || "?")}</strong><div class="muted" style="font-size:10.5px">${esc(relTime(pos.closed_at))}</div></td>
+                <td class="mono" style="font-size:11.5px">${fmtPrice(pos.entry_price_usd)} → ${fmtPrice(pos.exit_price_usd)}</td>
+                <td class="mono muted">${fmtUsd(fees, 3)}</td>
+                <td class="mono ${cls}">${fmtSignedUsd(pos.realized_pnl_usd)} (${Number(pos.realized_pnl_pct).toFixed(1)}%)</td>
+                <td><span class="badge pend">${esc(pos.close_reason)}</span></td>
+              </tr>`;
+            }).join("")}
+          </tbody>
+        </table>`;
+      }
+
+      // Diagnostics
+      const rejWrap = document.getElementById("rejected-wrap");
+      if (!d.rejected_cas.length) {
+        rejWrap.innerHTML = `<div class="empty">None.</div>`;
+      } else {
+        rejWrap.innerHTML = `<table><thead><tr><th>Candidate</th><th>Reason</th><th>Author</th></tr></thead><tbody>` +
+          d.rejected_cas.map(r => `<tr><td class="mono" style="font-size:11px">${esc(shortAddr(r.candidate))}</td><td>${esc(r.reason)}</td><td>@${esc(r.author_handle || "")}</td></tr>`).join("") +
+          `</tbody></table>`;
+      }
+
+      const errWrap = document.getElementById("errors-wrap");
+      if (!d.errors.length) {
+        errWrap.innerHTML = `<div class="empty">No errors logged.</div>`;
+      } else {
+        errWrap.innerHTML = `<table><thead><tr><th>Component</th><th>Message</th><th>Time</th></tr></thead><tbody>` +
+          d.errors.map(e => `<tr><td>${esc(e.component)}</td><td class="wrap" style="font-size:11.5px">${esc(e.message)}</td><td class="muted">${esc(relTime(e.created_at))}</td></tr>`).join("") +
+          `</tbody></table>`;
+      }
+    }
+
+    async function closePos(id) {
+      await fetch(`/api/positions/${id}/close`, { method: "POST" });
+      await loadDashboard();
+    }
+
+    document.getElementById("toggle-trading-btn").addEventListener("click", async () => {
+      await fetch("/api/paper-trading/toggle", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enabled: !tradingEnabled }),
+      });
+      await loadDashboard();
+    });
+
+    document.getElementById("refresh-prices-btn").addEventListener("click", async () => {
+      const btn = document.getElementById("refresh-prices-btn");
+      btn.disabled = true;
+      btn.textContent = "Refreshing...";
+      try {
+        await fetch("/api/positions/refresh", { method: "POST" });
+        await loadDashboard();
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Refresh Prices";
+      }
+    });
+
+    loadDashboard();
+    setInterval(loadDashboard, 5000);
+  </script>
+</body>
+</html>
